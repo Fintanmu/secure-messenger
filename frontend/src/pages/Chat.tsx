@@ -15,24 +15,27 @@ function Chat() {
     const socketRef = useRef<WebSocket | null>(null);
 
     useEffect(() => {
-        if (!username) return;
+    if (!username) return;
 
-        const socket = new WebSocket(`ws://127.0.0.1:8000/ws/${username}`);
+    if (socketRef.current) return; // prevent duplicate connections in StrictMode
 
-        socketRef.current = socket;
+    const socket = new WebSocket(`ws://127.0.0.1:8000/ws/${username}`);
 
-        socket.onmessage = (event) => {
-            const data = JSON.parse(event.data);
+    socketRef.current = socket;
 
-            setMessages((prev) => [...prev, data]);
-        };
+    socket.onmessage = (event) => {
+        const data = JSON.parse(event.data);
 
-        socket.onopen = () => console.log("Connected as", username);
+        setMessages((prev) => [...prev, data]);
+    };
 
-        return () => {
-            socket.close();
-        };
-    }, [username]);
+    socket.onopen = () => console.log("Connected as", username);
+
+    return () => {
+        socket.close();
+        socketRef.current = null;
+    };
+}, [username]);
 
     const sendMessage = () => {
         if (!recipient || !content || !socketRef.current) return;
