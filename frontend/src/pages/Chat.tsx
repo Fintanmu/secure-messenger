@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-
+import api from "../services/api";
+import {importPublicKey,importPrivateKey,encryptMessage,decryptMessage} from "../crypto/keys";
 interface Message {
     sender: string;
     content: string;
@@ -11,7 +12,16 @@ function Chat() {
     const [recipient, setRecipient] = useState("");
     const [content, setContent] = useState("");
     const [messages, setMessages] = useState<Message[]>([]);
+    const privateKeyRef = useRef<CryptoKey | null>(null);
 
+    useEffect(() => {
+    const stored=localStorage.getItem(`privateKey_${username}`);
+    if (stored) {
+        importPrivateKey(stored).then((key) => {
+            privateKeyRef.current = key;
+        });
+    }
+}, [username]);
     const socketRef = useRef<WebSocket | null>(null);
 
     useEffect(() => {
@@ -23,10 +33,15 @@ function Chat() {
 
     socketRef.current = socket;
 
-    socket.onmessage = (event) => {
+    socket.onmessage = async (event) => {
         const data = JSON.parse(event.data);
-
-        setMessages((prev) => [...prev, data]);
+        if (!privateKeyRef.current) return;
+        try {
+            const decrypted = await decryptMessage(privateKeyRef.current, data.content);
+            setMessages((prev) => [...prev, { sender: data.sender, content: decrypted }]);
+        } catch (err) {
+            console.error("Failed to decrypt message:", err);
+        }
     };
 
     socket.onopen = () => console.log("Connected as", username);
@@ -37,13 +52,25 @@ function Chat() {
     };
 }, [username]);
 
-    const sendMessage = () => {
-        if (!recipient || !content || !socketRef.current) return;
+    const sendMessage = async () => {
+    if (!recipient || !content || !socketRef.current) return;
+
+    try {
+        const response = await api.get(`/users/${recipient}/public-key`);
+
+        const recipientPublicKey = await importPublicKey(
+            response.data.public_key
+        );
+
+        const encryptedContent = await encryptMessage(
+            recipientPublicKey,
+            content
+        );
 
         socketRef.current.send(
             JSON.stringify({
                 recipient,
-                content,
+                content: encryptedContent,
             })
         );
 
@@ -56,7 +83,14 @@ function Chat() {
         ]);
 
         setContent("");
-    };
+    } catch (err) {
+        console.error("Failed to send encrypted message", err);
+
+        alert(
+            "Could not send message — recipient may not have registered a public key yet."
+        );
+    }
+};
 
     return (
         <div>
