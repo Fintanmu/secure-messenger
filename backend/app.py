@@ -7,8 +7,10 @@ import auth
 import json
 from fastapi import WebSocket, WebSocketDisconnect
 from websocket import manager
+from fastapi.middleware.cors import CORSMiddleware
 Base.metadata.create_all(bind=engine)
 app = FastAPI()
+app.add_middleware( CORSMiddleware, allow_origins=["http://localhost:5173"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"], )
 @app.get("/")
 def read_root():
     return {"message": "Hello, World!"}
@@ -54,10 +56,24 @@ async def websocket_endpoint(
             await manager.send_to_user(recipient, outgoing)
 
     except WebSocketDisconnect:
-        manager.disconnect(username)
+        manager.disconnect(username, websocket)
 @app.get("/messages/{username}")
 def get_messages(username: str, db: Session = Depends(get_db)):
     messages = db.query(models.Message).filter(
         (models.Message.sender == username) | (models.Message.receiver == username)
     ).all()
     return messages
+@app.post("/users/public-key")
+def set_public_key(data: schemas.PublicKeyUpdate, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.username == data.username).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.public_key = data.public_key
+    db.commit()
+    return {"message": "Public key updated successfully"}
+@app.get("/users/{username}/public-key")
+def get_public_key(username: str, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.username == username).first()
+    if not user or not user.public_key:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"public_key": user.public_key}

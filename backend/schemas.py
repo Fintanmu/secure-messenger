@@ -5,3 +5,6 @@ class UserCreate(BaseModel):
 class UserLogin(BaseModel):
     username: str
     password: str
+class PublicKeyUpdate(BaseModel):
+    username: str
+    public_key: str

@@ -5,8 +5,9 @@ class ConnectionManager:
     async def connect(self, websocket: WebSocket, username: str):
         await websocket.accept()
         self.active_connections[username] = websocket
-    def disconnect(self, username: str):
-        self.active_connections.pop(username, None)
+    def disconnect(self, username: str, websocket: WebSocket):
+        if self.active_connections.get(username) == websocket:
+            self.active_connections.pop(username, None)
     async def send_to_user(self, username: str, message: str):
         websocket = self.active_connections.get(username)
         if websocket:
