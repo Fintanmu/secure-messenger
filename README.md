@@ -1,2 +1,2 @@
 # secure-messenger
-Fintans encrypted messenger
+Needs cloudflare server to run
